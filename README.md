@@ -1,5 +1,12 @@
 # CST8918 - DevOps: Infrastructure as Code  
 # Lab 06 - Terraform IaC Integration Testing with Terratest
+## Student Information
+
+**Name:** Khalid Amchat  
+
+**Student ID**: 041125350
+
+**Semester**: Spring 2026
 
 ## Overview
 
@@ -51,9 +58,11 @@ The deployment created the following Azure resources:
 - Linux virtual machine
 - Apache web server
 
+<img width="1091" height="745" alt="Screenshot 2026-07-08 181657" src="https://github.com/user-attachments/assets/d20bbd53-db9f-492b-be95-70d92d903a27" />
+
 After running `terraform apply`, the VM was created successfully and the web server was accessible using the public IP address.
 
-
+<img width="1057" height="522" alt="Screenshot 2026-07-08 213409" src="https://github.com/user-attachments/assets/cc2a9544-d250-49cb-85fa-1f9a7303200a" />
 
 After verification, the resources were removed using:
 
@@ -202,6 +211,7 @@ assert.Equal(t, "22_04-lts-gen2", vmImage.SKU)
 
 After running the test, the expected result was a successful test output:
 
+<img width="1041" height="242" alt="Screenshot 2026-07-08 182002" src="https://github.com/user-attachments/assets/be038a98-2b1b-43b9-a4a5-1c7194330065" />
 
 This confirmed that the infrastructure was deployed correctly and passed the required Terratest validation checks.
 
