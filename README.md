@@ -1,217 +1,214 @@
-CST8918 - DevOps: Infrastructure as Code  
-Prof: Robert McKenney
+# CST8918 - DevOps: Infrastructure as Code  
+# Lab 06 - Terraform IaC Integration Testing with Terratest
 
-# LAB-A05 Terraform Web Server
+## Overview
 
-## Background
-This hands-on lab activity will explore using Terraform to deploy a simple web server on Azure.
+This lab builds on the previous Terraform Azure web server deployment by adding automated Infrastructure as Code integration tests using **Terratest**. Terratest is a Go testing framework used to validate real cloud infrastructure created by Terraform.
 
-### Prerequisites
-You will need the following tools installed locally on your laptop before you begin.
+The goal of this lab was to confirm that the Azure Linux VM deployment works correctly and that important infrastructure components are created as expected.
 
-- git
+## Repository
+
+Starter repository:
+
+```text
+https://github.com/rlmckenney/cst8918-w24-a06-terratest
+```
+
+## Prerequisites
+
+The following tools were required for this lab:
+
+- Git
+- Terraform
 - Azure CLI
-- Terraform CLI
-- an SSH key pair
+- Go
+- Terratest
+- Active Azure subscription
 
-### Reference
-- The main [Terraform documentation](https://developer.hashicorp.com/terraform/docs)
-- The [AzureRM Terraform Provider](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs) documentation
-- The [Azure](https://learn.microsoft.com/en-us/azure) public cloud documentation
+Terraform was used to manually test the infrastructure deployment before running automated tests:
 
-### Scenario
-You are the sole DevOps engineer at a small professional services company. They have a small web application that runs a on a single server in the office.  Anticipating traffic growth as the company expands they want to move the web server to the cloud. Azure has been selected as the public cloud provider.
-
-Knowing that the complexity of the solution architecture will increase over time and the number of managed resources will grow as well, you want to "start on the right foot" by using Terraform to manage these infrastructure resources.As a first step you will create a simple web server on the latest supported version of Ubuntu linux. That server should be publicly accessible by both SSH and HTTP.
-
-You will expand on this scenario later, but start with this basic setup.
-
-## Instructions
-### 1. Create an architecture diagram
-Review the scenario and create an architecture diagram for your proposed solution.
-
-### 2. Create the project scaffolding
-- create a new project folder called `cst8918-w24-A05-<your-username>`
-- create a `.gitignore` file in that folder with the following content
-```
-# This is a minimal list, OK to add things per repo
-# mac specific
-.DS_Store
-.ansible
-.azure/
-.bash_history
-# don't check storage creds into GH
-.boto
-.cache
-*.code-workspace
-#  may contain gcloud files
-.config
-.gitconfig
-.local
-# .netrc contains secrets for service tokens
-.netrc
-*.plan
-.sentinel
-# .ssh dir may contain private keys
-.ssh
-.terrascan
-# Terraform dot files
-.terraform
-.terraformrc
-**/.terraform/*
-.terraform.d
-*.tfstate
-*.tfstate.*
-.vscode
-.idea
-.idea
-```
-
-- using the terminal, run `git init` in the project folder
-- using the terminal, run `touch main.tf` to create the file that will contain your Terraform definitions
-- make your initial git commit
-```sh
-git add .
-git commit -m "initial commit"
-```
-
-As you complete each section below you should create a new git commit with a succinct but descriptive message.
-
-### 3. Define required Terraform providers
-The first block in your `main.tf` file should define the minimum version of Terraform plus any required provider modules. For this project you will need the `azurerm` and `cloudinit` providers.
-
-```tf
-# Configure the Terraform runtime requirements.
-terraform {
-  required_version = ">= 1.1.0"
-
-  required_providers {
-    # Azure Resource Manager provider and version
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 3.0.2"
-    }
-    cloudinit = {
-      source  = "hashicorp/cloudinit"
-      version = "2.3.3"
-    }
-  }
-}
-
-# Define providers and their config params
-provider "azurerm" {
-  # Leave the features block empty to accept all defaults
-  features {}
-}
-
-provider "cloudinit" {
-  # Configuration options
-}
-
-```
-
-#### Initialize Terraform
-You should now run `terraform init` in the terminal. Terraform will validate your code and attempt to install the referenced provider modules. If any errors are reported, read them carefully to resolve the conflict -- usually a typo in a name.
-
-### 4. Define resources
-With the basic setup complete, you can define the specific resources from your architecture diagram.
-
-#### 4.1 Variables
-It will be helpful to define a few variables that can be used consistently in the definition of other resources. These variables can have default values (or not) and can be overridden at runtime on the CLI. You will need:
-- labelPrefix
-- region
-- admin_username
-
-
-#### 4.2 Resource Group
-Define a resource group to logically contain all of the resources for this project. The name argument should be `"${var.labelPrefix}-A05-RG"`
-
-
-#### 4.3 Public IP Address
-From the architecture diagram, the first peer resource in the resource group is the public IP address.
-
-
-#### 4.4 Virtual Network
-Next you will need an Azure virtual network (VNet) with a CIDR range of `10.0.0.0/16`.
-
-
-#### 4.5 Subnet
-Within the VNet, you will need to define a subnet with the CIDR range of `10.0.1.0/24`.
-
-
-#### 4.6 Security Group
-The solution architecture design requires both SSH and HTTP access to the web server VM. The AzureRM provider allows for either defining security group rules as separate resources, or inlining them in the definition of the security group resource. Since we only have two rules to add, the inline approach will be preferable.
-
-#### 4.7 Virtual Network Interface Card (NIC)
-The virtual machine will need a NIC that is connected to the public IP address.
-
-
-#### 4.8 Apply the security group
-You could apply the security group rules to the whole subnet, or just to the web server. Since the rules that we defined are specific to the web server and may not be appropriate for other VMs that we put in the subnet, let's choose the second option.
-
-
-#### 4.9 Init Script
-When the virtual machine is deployed, it will be a base Ubuntu server image. You will need to install the web server application on it. We will use apache for this. The **cloudinit** provider will let you define a shell script to run on the VM after the first boot. 
-
-Create a new file in your project folder called `init.sh` with these three lines of code.
-
-```sh
-#!/bin/bash
-sudo apt-get update
-sudo apt-get install -y apache2
-
-```
-
-Now define a **data** resource using the `cloudinit_config` resource type.  You will use this resource when defining the VM in the next step.
-
-
-#### 4.10 Virtual Machine
-You have all of the dependency resources defined and you can now define the web server virtual machine. Don't forget to include your SSH public key in the definition. Since this is a test deployment and not yet production, you should use a cheaper **B1s** sized VM.
-
-#### Output Values
-The resource definitions are now complete, but it would be nice to know how to validate the deployment. You will want to output a few essential values from the deployment:
-- resource group name
-- public IP address
-
-
-### 5. Deploy and Verify
-#### 5.1 Deploy
-> Use your college username when prompted for the _labelPrefix_ variable.
-
-```sh
+```bash
+terraform init
+terraform validate
+terraform plan
 terraform apply
-
-var.labelPrefix
-  Your college username. This will form the beginning of various resource names.
-
-  Enter a value:
-```
-The Terraform CLI will parse your resource definitions and make sure that there are no syntax errors. If there are any, they will be displayed in red in your terminal. Correct them and try again.
-
-Once everything is green, Terraform will display the planned changes. Type `yes` when prompted to deploy.
-
-#### 5.2 Verify
-Once the deploy completes, you should see the two output values that you defined in your terminal.  
-- Use the resource group to visually inspect the resources in the Azure portal.
-- Copy the public IP address into a browser to see the default Apache web page.
-- Open a remote SSH session to the VM
-```sh
-ssh azureadmin@<public_ip_address>
-```
-
-## Demo/Submit
-### Publish your project to GitHub
-- create a new public remote repo on GitHub
-- add the new GitHub repo as a remote on your local repo
-- push your commits
-
-### Brightspace
-Submit a link to your GitHub repo URL in the Brightspace assignment. The repo should include all of your Terraform project files and an image file with your architecture diagram from step 1, called `a05-architecture.png`
-
-## Clean up
-Once you completed all of the tasks above, remember to clean-up any Azure resources that are no longer required.
-```sh
 terraform destroy
 ```
 
-> Use your college username when prompted for the _labelPrefix_ variable.
+## Manual Terraform Testing
+
+Before adding automated tests, the Terraform deployment was tested manually.
+
+The deployment created the following Azure resources:
+
+- Resource group
+- Virtual network
+- Subnet
+- Network security group
+- Public IP address
+- Network interface
+- Linux virtual machine
+- Apache web server
+
+After running `terraform apply`, the VM was created successfully and the web server was accessible using the public IP address.
+
+
+
+After verification, the resources were removed using:
+
+```bash
+terraform destroy
+```
+
+## Public IP SKU Fix
+
+During testing, Azure returned an error when creating a Basic SKU public IP address:
+
+```text
+Cannot create more than 0 IPv4 Basic SKU public IP addresses for this subscription in this region.
+```
+
+To resolve this issue, the public IP configuration was updated to use a Standard SKU public IP with static allocation:
+
+```hcl
+resource "azurerm_public_ip" "webserver" {
+  name                = "${var.labelPrefix}A05PublicIP"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+}
+```
+## Location and VM Size Changes
+
+The original lab configuration used a location and VM size that were not available for my Azure subscription during deployment. To complete the lab successfully, I updated the Terraform configuration to use the following values:
+
+```hcl
+location = "canadacentral"
+```
+
+The VM size was also changed to:
+
+```hcl
+size = "Standard_B2ats_v2"
+```
+
+## Terratest Setup
+
+The Terratest files were placed inside the `test` folder.
+
+From the `test` folder, Go was initialized:
+
+```bash
+go mod init github.com/GITHUB_USERNAME/cst8918-w24-a06-terratest
+go mod tidy
+```
+
+The main test file used for this lab was:
+
+```text
+test/azure_webserver_test.go
+```
+
+The test was executed with:
+
+```bash
+go test -v azure_webserver_test.go
+```
+
+## Automated Tests Implemented
+
+The Terratest test performs the following actions:
+
+1. Runs `terraform init`
+2. Runs `terraform apply`
+3. Reads Terraform output values
+4. Validates the deployed Azure resources
+5. Runs `terraform destroy` after the test finishes
+
+The cleanup is handled automatically using:
+
+```go
+defer terraform.Destroy(t, terraformOptions)
+```
+
+## Test 1: Confirm VM Exists
+
+The first test confirms that the Azure Linux virtual machine exists in the expected resource group.
+
+```go
+assert.True(t, azure.VirtualMachineExists(t, vmName, resourceGroupName, subscriptionID))
+```
+
+This validates that Terraform successfully deployed the VM.
+
+## Test 2: Confirm NIC Exists and Is Connected to the VM
+
+The NIC name was retrieved from Terraform output:
+
+```go
+nicName := terraform.Output(t, terraformOptions, "nic_name")
+```
+
+Then Terratest was used to retrieve the NICs attached to the VM:
+
+```go
+nicNames := azure.GetVirtualMachineNics(t, vmName, resourceGroupName, subscriptionID)
+assert.Contains(t, nicNames, nicName)
+```
+
+This confirms that the expected NIC created by Terraform is attached to the VM.
+
+## Test 3: Confirm the VM Is Running the Correct Ubuntu Version
+
+Terratest was used to retrieve the VM image information:
+
+```go
+vmImage := azure.GetVirtualMachineImage(t, vmName, resourceGroupName, subscriptionID)
+```
+
+The test validates the image publisher, offer, and SKU:
+
+```go
+assert.Equal(t, "Canonical", vmImage.Publisher)
+assert.Equal(t, "0001-com-ubuntu-server-jammy", vmImage.Offer)
+assert.Equal(t, "22_04-lts-gen2", vmImage.SKU)
+```
+
+This confirms that the deployed VM is using Ubuntu 22.04 LTS Jammy.
+
+## Terratest Code Summary
+
+The completed test uses Terraform outputs and Azure Terratest helper functions to validate the deployment.
+
+```go
+vmName := terraform.Output(t, terraformOptions, "vm_name")
+resourceGroupName := terraform.Output(t, terraformOptions, "resource_group_name")
+nicName := terraform.Output(t, terraformOptions, "nic_name")
+
+assert.True(t, azure.VirtualMachineExists(t, vmName, resourceGroupName, subscriptionID))
+
+nicNames := azure.GetVirtualMachineNics(t, vmName, resourceGroupName, subscriptionID)
+assert.Contains(t, nicNames, nicName)
+
+vmImage := azure.GetVirtualMachineImage(t, vmName, resourceGroupName, subscriptionID)
+assert.Equal(t, "Canonical", vmImage.Publisher)
+assert.Equal(t, "0001-com-ubuntu-server-jammy", vmImage.Offer)
+assert.Equal(t, "22_04-lts-gen2", vmImage.SKU)
+```
+
+## Test Result
+
+After running the test, the expected result was a successful test output:
+
+
+This confirmed that the infrastructure was deployed correctly and passed the required Terratest validation checks.
+
+
+## Conclusion
+
+This lab demonstrated how to use Terratest to automate testing for Terraform-based Azure infrastructure. Instead of only checking the deployment manually, Terratest verified that the VM exists, that the expected NIC is connected to the VM, and that the VM is using the correct Ubuntu image.
+
+This improves confidence in the Terraform configuration and supports DevOps practices by adding automated validation to Infrastructure as Code deployments.
+
